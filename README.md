@@ -154,6 +154,16 @@ into the `FRAME_ID,R_0,G_0,B_0,…` format. **Play a CSV animation** plays files
 Scripts are sandboxed: no file or network access, and an operation budget per frame stops
 runaway loops.
 
+## Home Assistant
+
+**☰ → 🏠 Export to Home Assistant / WLED** turns a pattern into a **Home Assistant script**.
+Copy it, paste it into a new script in YAML mode, and run it from dashboards and automations.
+It needs a one-time `rest_command` addition to `configuration.yaml`, and suits still pictures
+and slow animations. It can also export **WLED presets** (a looping playlist stored on the
+controller) for patterns that should run without Home Assistant. See
+[`docs/home-assistant.md`](docs/home-assistant.md) for step-by-step instructions, and for
+streaming full-speed patterns from a Raspberry Pi.
+
 ## Let an AI program the lights (MCP)
 
 The **💬 AI** tab shows the exact configuration for your machine. In short:
@@ -190,6 +200,10 @@ mcp [--tree FILE] [--standalone]      MCP server on stdio
 play PATTERN|FILE.csv [--fps N]        play a library pattern, .rhai file or GIFT animation
 preview PATTERN [--out FILE.png]       render pictures of a pattern
 export PATTERN --out FILE.csv          render a pattern to a GIFT animation
+ha-script PATTERN [--seconds S --fps N | --still-at S] [--once]
+                                       write a Home Assistant script that plays a pattern
+wled-presets PATTERN [--seconds S --fps N | --still-at S]
+                                       save a pattern as WLED presets/playlist
 convert INPUT OUTPUT                   tree YAML <-> GIFT coordinate CSV
 info | patterns | wled HOST
 ```

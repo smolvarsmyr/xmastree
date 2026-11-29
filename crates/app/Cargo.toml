@@ -62,6 +62,7 @@ web-sys = { version = "0.3", features = [
     "RequestMode",
     "Response",
     "Headers",
+    "Storage",
     "Url",
     "WebSocket",
     "Window",

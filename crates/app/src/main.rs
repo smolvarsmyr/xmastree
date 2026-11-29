@@ -16,6 +16,7 @@ mod tour;
 mod output;
 mod playback;
 mod ui_ai;
+mod ui_export;
 mod ui_patterns;
 mod ui_scan;
 mod ui_tree;

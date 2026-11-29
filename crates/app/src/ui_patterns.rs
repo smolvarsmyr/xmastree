@@ -149,6 +149,14 @@ impl XmasApp {
                     self.export_editor_csv();
                     ui.close();
                 }
+                if ui
+                    .button("🏠 Export to Home Assistant / WLED…")
+                    .on_hover_text("A Home Assistant script, or WLED presets that run on the controller")
+                    .clicked()
+                {
+                    self.export.open = true;
+                    ui.close();
+                }
                 if ui.button("🎞 Play a CSV animation…").clicked() {
                     self.files.open(Purpose::Animation, &self.ctx);
                     ui.close();

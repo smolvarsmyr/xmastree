@@ -341,6 +341,25 @@ impl PatternEngine {
     }
 }
 
+/// Render a pattern at the given times (seconds, ascending), stepping through every frame at
+/// `fps` so stateful patterns behave as they do when playing.
+pub fn render_frames(code: &str, positions: &[[f32; 3]], fps: f32, times: &[f64]) -> Result<Vec<Vec<Rgb>>, ScriptError> {
+    let mut engine = PatternEngine::compile(code, positions, fps)?;
+    let dt = 1.0 / fps.max(1.0) as f64;
+    let last = times.iter().cloned().fold(0.0, f64::max);
+    let mut out = Vec::with_capacity(times.len());
+    let mut ti = 0;
+    for f in 0..=((last / dt).round() as usize) {
+        let t = f as f64 * dt;
+        engine.step(t, if f == 0 { 0.0 } else { dt })?;
+        while ti < times.len() && times[ti] <= t + 0.5 * dt {
+            out.push(engine.colors());
+            ti += 1;
+        }
+    }
+    Ok(out)
+}
+
 fn eval_error(err: &EvalAltResult, budget: u64) -> ScriptError {
     let mut inner = err;
     let mut in_fn: Option<String> = None;

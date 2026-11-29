@@ -45,6 +45,16 @@ pub fn fetch_info(host: &str) -> Result<WledInfo, String> {
     WledInfo::parse(&text)
 }
 
+/// Read a file served by WLED, e.g. `/presets.json`. A missing file reads as empty.
+pub fn fetch_text(host: &str, path: &str) -> Result<String, String> {
+    let agent = http_agent(Duration::from_secs(5));
+    match agent.get(format!("{}{}", base_url(host), path)).call() {
+        Ok(mut r) => r.body_mut().read_to_string().map_err(|e| e.to_string()),
+        Err(ureq::Error::StatusCode(404)) => Ok(String::new()),
+        Err(e) => Err(format!("Could not reach {host}: {e}")),
+    }
+}
+
 /// `POST /json/state` with a JSON body.
 pub fn post_state(host: &str, body: &str) -> Result<(), String> {
     post_with(&http_agent(Duration::from_secs(3)), &format!("{}/json/state", base_url(host)), body)

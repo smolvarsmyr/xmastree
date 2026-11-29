@@ -23,6 +23,13 @@ Commands:
         Render pictures of a pattern without touching the lights.
   export PATTERN --out FILE.csv [--tree FILE] [--seconds S] [--fps N]
         Render a pattern to a GIFT animation CSV.
+  ha-script PATTERN [--out FILE.yaml] [--seconds S --fps N | --still-at S] [--once]
+        Write a Home Assistant script that plays the pattern on the tree's WLED controllers.
+        See docs/home-assistant.md for the one-time configuration.yaml addition.
+  wled-presets PATTERN [--out-dir DIR] [--seconds S --fps N | --still-at S] [--first-id N] [--no-merge]
+        Save a pattern as WLED presets (an animation becomes a playlist, max 10 fps) that run on
+        the controller and can be selected from Home Assistant. One presets.json per controller,
+        including the presets already on it. See docs/home-assistant.md.
   convert INPUT OUTPUT
         Convert a tree between YAML (.yaml) and GIFT coordinate CSV (.csv).
   info [--tree FILE]
@@ -77,7 +84,7 @@ impl Args {
 }
 
 fn is_switch(name: &str) -> bool {
-    matches!(name, "standalone" | "help")
+    matches!(name, "standalone" | "help" | "no-merge" | "once")
 }
 
 fn tree_path(args: &Args) -> PathBuf {
@@ -119,6 +126,8 @@ pub fn run(args: &[String]) -> i32 {
         "preview" => cmd_preview(&a),
         "export" => cmd_export(&a),
         "convert" => cmd_convert(&a),
+        "wled-presets" => cmd_wled_presets(&a),
+        "ha-script" => cmd_ha_script(&a),
         "info" => cmd_info(&a),
         "patterns" => {
             for p in Library::default().all() {
@@ -255,6 +264,103 @@ fn cmd_export(a: &Args) -> Result<(), String> {
     }
     std::fs::write(out, anim.to_csv()).map_err(|e| e.to_string())?;
     println!("Wrote {} frames to {out}", frames.len());
+    Ok(())
+}
+
+fn export_times(a: &Args, fps: f32) -> Result<Vec<f64>, String> {
+    Ok(match a.num("still-at")? {
+        Some(t) => vec![t as f64],
+        None => {
+            let n = ((a.num("seconds")?.unwrap_or(6.0) * fps).round() as usize).max(1);
+            (0..n).map(|k| k as f64 / fps as f64).collect()
+        }
+    })
+}
+
+fn cmd_ha_script(a: &Args) -> Result<(), String> {
+    use xmastree_core::ha_script::{ScriptOptions, Target, build};
+    let spec = a.positional.get(1).ok_or("ha-script needs a pattern")?;
+    let pattern = load_pattern(spec)?;
+    let project = load_tree(a)?;
+    let fps = a.num("fps")?.unwrap_or(5.0);
+    let frames = xmastree_core::script::render_frames(&pattern.code, &project.positions(), pattern.fps, &export_times(a, fps)?)
+        .map_err(|e| e.to_string())?;
+    let targets: Vec<Target> = project
+        .controller_ranges()
+        .into_iter()
+        .filter(|(i, _)| !project.controllers[*i].simulated)
+        .map(|(i, r)| Target {
+            host: project.controllers[i].host.clone(),
+            frames: frames.iter().map(|f| r.clone().map(|k| f.get(k).copied().unwrap_or_default()).collect()).collect(),
+        })
+        .collect();
+    let yaml = build(&targets, &ScriptOptions { name: format!("Tree: {}", pattern.name), fps, looped: !a.has("once") })?;
+    let out = a
+        .get("out")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(format!("{}-home-assistant-script.yaml", xmastree_core::pattern::slug(&pattern.name))));
+    std::fs::write(&out, &yaml).map_err(|e| e.to_string())?;
+    println!("Wrote {} ({} kB). Paste it into a new Home Assistant script (Edit in YAML).", out.display(), yaml.len() / 1000);
+    Ok(())
+}
+
+fn cmd_wled_presets(a: &Args) -> Result<(), String> {
+    use xmastree_core::wled_presets::{PresetOptions, build};
+    let spec = a.positional.get(1).ok_or("wled-presets needs a pattern")?;
+    let pattern = load_pattern(spec)?;
+    let project = load_tree(a)?;
+    let dir = PathBuf::from(a.get("out-dir").unwrap_or("."));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let fps = a.num("fps")?.unwrap_or(5.0);
+    let times: Vec<f64> = match a.num("still-at")? {
+        Some(t) => vec![t as f64],
+        None => {
+            let n = ((a.num("seconds")?.unwrap_or(6.0) * fps).round() as usize).max(1);
+            (0..n).map(|k| k as f64 / fps as f64).collect()
+        }
+    };
+    let frames = xmastree_core::script::render_frames(&pattern.code, &project.positions(), pattern.fps, &times)
+        .map_err(|e| e.to_string())?;
+    let opts = PresetOptions {
+        name: pattern.name.clone(),
+        first_id: a.num("first-id")?.map(|v| v as u32).unwrap_or(100),
+        fps,
+    };
+    let slug = xmastree_core::pattern::slug(&pattern.name);
+    let mut targets: Vec<(String, Option<String>, std::ops::Range<usize>)> = project
+        .controller_ranges()
+        .into_iter()
+        .filter(|(i, _)| !project.controllers[*i].simulated)
+        .map(|(i, r)| (project.controllers[i].display_name().to_string(), Some(project.controllers[i].host.clone()), r))
+        .collect();
+    if targets.is_empty() {
+        targets.push(("tree".into(), None, 0..project.positions().len()));
+    }
+    for (name, host, range) in targets {
+        let existing = match (&host, a.has("no-merge")) {
+            (Some(h), false) => Some(xmastree_core::net::fetch_text(h, "/presets.json").map_err(|e| {
+                format!("{e} (use --no-merge to export only the new presets)")
+            })?),
+            _ => None,
+        };
+        let slices: Vec<Vec<xmastree_core::Rgb>> =
+            frames.iter().map(|f| range.clone().map(|i| f.get(i).copied().unwrap_or_default()).collect()).collect();
+        let out = build(&slices, &opts, existing.as_deref()).map_err(|e| format!("{name}: {e}"))?;
+        let file = dir.join(format!("{slug}-{}-presets.json", xmastree_core::pattern::slug(&name)));
+        std::fs::write(&file, &out.json).map_err(|e| e.to_string())?;
+        println!(
+            "{}: wrote {} (presets {}–{}, select {}{})",
+            name,
+            file.display(),
+            out.ids.0,
+            out.ids.1,
+            out.select_id,
+            if existing.is_some() { ", existing presets kept" } else { "" }
+        );
+        for w in out.warnings {
+            eprintln!("note: {w}");
+        }
+    }
     Ok(())
 }
 

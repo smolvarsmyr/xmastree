@@ -113,3 +113,21 @@ pub fn post_state(host: String, body: String) {
         let _ = crate::web_output::post_json(&url, &body).await;
     });
 }
+
+pub type TextSlot = Arc<Mutex<Option<Result<String, String>>>>;
+
+/// Read a file from a WLED controller (e.g. `/presets.json`) without blocking the UI.
+pub fn fetch_text(host: String, path: &'static str, slot: TextSlot, ctx: egui::Context) {
+    #[cfg(not(target_arch = "wasm32"))]
+    std::thread::spawn(move || {
+        let r = xmastree_core::net::fetch_text(&host, path);
+        *slot.lock().unwrap() = Some(r);
+        ctx.request_repaint();
+    });
+    #[cfg(target_arch = "wasm32")]
+    wasm_bindgen_futures::spawn_local(async move {
+        let r = crate::web_output::fetch_text(&host, path).await;
+        *slot.lock().unwrap() = Some(r);
+        ctx.request_repaint();
+    });
+}

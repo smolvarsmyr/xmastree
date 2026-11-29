@@ -73,6 +73,7 @@ impl XmasApp {
                     k if k <= 8 && k % 2 == 1 => {
                         self.s.tab = tabs[(k - 1) / 2];
                         tour.next_at = self.now + 1.0;
+                        self.export.open = self.s.tab == Tab::Patterns;
                         if self.s.tab == Tab::Scan {
                             // Show the scan controls in action.
                             self.s.camera = CameraChoice::Simulated;

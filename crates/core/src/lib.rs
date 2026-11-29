@@ -7,11 +7,13 @@
 pub mod animation;
 pub mod calib;
 pub mod color;
+pub mod ha_script;
 pub mod layout;
 pub mod pattern;
 pub mod render;
 pub mod script;
 pub mod wled;
+pub mod wled_presets;
 
 #[cfg(feature = "native")]
 pub mod library;

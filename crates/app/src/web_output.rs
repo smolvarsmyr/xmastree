@@ -54,6 +54,22 @@ pub async fn post_json(url: &str, body: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Read a file served by WLED; a missing file reads as empty.
+pub async fn fetch_text(host: &str, path: &str) -> Result<String, String> {
+    let url = format!("http://{}{}", clean_host(host), path);
+    let window = web_sys::window().ok_or("no window")?;
+    let resp = JsFuture::from(window.fetch_with_str(&url)).await.map_err(|e| explain(js_err(e)))?;
+    let resp: Response = resp.dyn_into().map_err(js_err)?;
+    if resp.status() == 404 {
+        return Ok(String::new());
+    }
+    if !resp.ok() {
+        return Err(format!("HTTP {}", resp.status()));
+    }
+    let text = JsFuture::from(resp.text().map_err(js_err)?).await.map_err(js_err)?;
+    Ok(text.as_string().unwrap_or_default())
+}
+
 pub async fn fetch_info(host: &str) -> Result<WledInfo, String> {
     let url = format!("http://{}/json/info", clean_host(host));
     let window = web_sys::window().ok_or("no window")?;

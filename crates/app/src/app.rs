@@ -199,7 +199,9 @@ pub struct XmasApp {
     jobs_rx: Receiver<Job>,
     save_due: Option<f64>,
     pub narrow: bool,
+    touch_style_on: bool,
     pub show_guide: bool,
+    pub export: crate::ui_export::ExportState,
     pub ctx: egui::Context,
     #[cfg(not(target_arch = "wasm32"))]
     pub mcp: Option<crate::mcp_host::McpRuntime>,
@@ -209,6 +211,30 @@ pub struct XmasApp {
     pub mcp_error: Option<String>,
     #[cfg(not(target_arch = "wasm32"))]
     pub tour: Option<crate::tour::Tour>,
+}
+
+/// Browser storage for the things that must survive updates. They live under their own
+/// keys (not inside the general settings) and are written soon after every change, because
+/// phones often close the page without giving the app a chance to save.
+#[cfg(target_arch = "wasm32")]
+mod web_store {
+    pub const TREE: &str = "xmastree.tree.yaml";
+    pub const PATTERNS: &str = "xmastree.patterns.json";
+
+    fn storage() -> Option<web_sys::Storage> {
+        web_sys::window()?.local_storage().ok()?
+    }
+
+    pub fn get(key: &str) -> Option<String> {
+        storage()?.get_item(key).ok()?
+    }
+
+    pub fn set(key: &str, value: &str) -> Result<(), String> {
+        storage()
+            .ok_or("browser storage is unavailable")?
+            .set_item(key, value)
+            .map_err(|_| "browser storage is full or blocked".to_string())
+    }
 }
 
 fn initial_project(stored: Option<Project>) -> Project {
@@ -224,8 +250,14 @@ fn initial_project(stored: Option<Project>) -> Project {
         }
     }
     #[cfg(target_arch = "wasm32")]
-    if let Some(p) = stored {
-        return p;
+    {
+        if let Some(p) = web_store::get(web_store::TREE).and_then(|t| Project::from_yaml(&t).ok()) {
+            return p;
+        }
+        // Older versions kept the tree inside the settings.
+        if let Some(p) = stored {
+            return p;
+        }
     }
     let mut p = Project::matt_parker_2021();
     p.name = "Matt Parker's 2021 tree (example)".into();
@@ -239,6 +271,10 @@ impl XmasApp {
             .and_then(|st| eframe::get_value(st, eframe::APP_KEY))
             .unwrap_or_default();
         let project = initial_project(s.project.take());
+        #[cfg(target_arch = "wasm32")]
+        if let Some(list) = web_store::get(web_store::PATTERNS).and_then(|t| serde_json::from_str::<Vec<Pattern>>(&t).ok()) {
+            s.user_patterns = list;
+        }
         let sim: SimLights = Arc::new(Mutex::new(Vec::new()));
         let mut output = Output::new(&project, sim.clone());
         output.set_brightness(s.brightness);
@@ -270,7 +306,9 @@ impl XmasApp {
             jobs_rx,
             save_due: None,
             narrow: false,
+            touch_style_on: false,
             show_guide: false,
+            export: Default::default(),
             ctx: cc.egui_ctx.clone(),
             #[cfg(not(target_arch = "wasm32"))]
             mcp: None,
@@ -282,6 +320,11 @@ impl XmasApp {
             tour: crate::tour::Tour::from_env(),
             s,
         };
+        #[cfg(target_arch = "wasm32")]
+        {
+            // Move a tree loaded from older storage into its own key straight away.
+            app.save_due = Some(1.0);
+        }
         app.reload_library();
         app.run_editor();
         #[cfg(not(target_arch = "wasm32"))]
@@ -355,6 +398,7 @@ impl XmasApp {
             let slug = xmastree_core::pattern::slug(&p.name);
             self.s.user_patterns.retain(|q| xmastree_core::pattern::slug(&q.name) != slug);
             self.s.user_patterns.insert(0, p.clone());
+            self.store_user_patterns();
             self.toast(format!("Saved '{}' in this browser", p.name));
         }
         self.reload_library();
@@ -369,6 +413,7 @@ impl XmasApp {
         {
             let slug = xmastree_core::pattern::slug(name);
             self.s.user_patterns.retain(|q| xmastree_core::pattern::slug(&q.name) != slug);
+            self.store_user_patterns();
         }
         self.reload_library();
     }
@@ -531,6 +576,20 @@ impl XmasApp {
             let path = xmastree_core::library::default_project_path();
             if let Err(e) = xmastree_core::library::save_project(&path, &self.project) {
                 self.toast_error(e);
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        if let Err(e) = web_store::set(web_store::TREE, &self.project.to_yaml()) {
+            self.toast_error(format!("Could not save the tree: {e}"));
+        }
+    }
+
+    /// Browser: store saved patterns under their own key right away.
+    #[cfg(target_arch = "wasm32")]
+    fn store_user_patterns(&mut self) {
+        if let Ok(json) = serde_json::to_string(&self.s.user_patterns) {
+            if let Err(e) = web_store::set(web_store::PATTERNS, &json) {
+                self.toast_error(format!("Could not save patterns: {e}"));
             }
         }
     }
@@ -1000,8 +1059,20 @@ impl eframe::App for XmasApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.narrow = ctx.content_rect().width() < 720.0;
-        if self.narrow {
-            touch_style(ui.style_mut());
+        // Bigger text and touch targets on phones, for panels and floating windows alike.
+        if self.narrow != self.touch_style_on {
+            self.touch_style_on = self.narrow;
+            let narrow = self.narrow;
+            ctx.all_styles_mut(|s| {
+                if narrow {
+                    touch_style(s);
+                } else {
+                    let d = egui::Style::default();
+                    s.text_styles = d.text_styles;
+                    s.spacing = d.spacing;
+                }
+            });
+            *ui.style_mut() = (*ctx.global_style()).clone();
         }
         egui::Panel::top("top_bar").show(ui, |ui| {
             ui.add_space(2.0);
@@ -1015,16 +1086,23 @@ impl eframe::App for XmasApp {
             Tab::Ai => self.ai_tab(ui),
         }
         self.guide_window(&ctx);
+        self.export_window(&ctx);
         self.toasts_ui(&ctx);
     }
 
+    fn auto_save_interval(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(5)
+    }
+
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        // The tree is stored separately (file on desktop, its own key in the browser).
+        self.s.project = None;
+        eframe::set_value(storage, eframe::APP_KEY, &self.s);
         #[cfg(target_arch = "wasm32")]
         {
-            self.s.project = Some(self.project.clone());
+            let _ = web_store::set(web_store::TREE, &self.project.to_yaml());
+            self.store_user_patterns();
         }
-        eframe::set_value(storage, eframe::APP_KEY, &self.s);
-        self.s.project = None;
         #[cfg(not(target_arch = "wasm32"))]
         if self.save_due.is_some() {
             let _ = xmastree_core::library::save_project(&xmastree_core::library::default_project_path(), &self.project);
