@@ -1,0 +1,5 @@
+# Home Assistant app repository: add https://github.com/smolvarsmyr/xmastree under
+# Settings > Apps > (three dots) > Repositories.
+name: xmastree
+url: https://github.com/smolvarsmyr/xmastree
+maintainer: smolvarsmyr

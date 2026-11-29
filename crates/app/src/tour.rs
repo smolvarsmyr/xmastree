@@ -62,7 +62,8 @@ impl XmasApp {
                 let tabs = [Tab::Tree, Tab::Scan, Tab::Patterns, Tab::Ai];
                 match tour.step {
                     0 => {
-                        ctx.send_viewport_cmd(ViewportCommand::InnerSize(egui::vec2(400.0, 860.0)));
+                        let h = std::env::var("XMASTREE_TOUR_HEIGHT").ok().and_then(|v| v.parse().ok()).unwrap_or(860.0);
+                        ctx.send_viewport_cmd(ViewportCommand::InnerSize(egui::vec2(400.0, h)));
                         self.s.welcome_done = true;
                         self.project.controllers = vec![
                             Controller::new("Main strip", "192.168.1.50", 300),

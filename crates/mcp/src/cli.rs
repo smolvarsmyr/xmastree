@@ -17,6 +17,11 @@ Commands:
   mcp [--tree FILE] [--standalone]
         Run the MCP server on stdin/stdout for AI assistants (Claude Desktop, Claude Code, ...).
         Tool calls go to the desktop app when it is open, otherwise straight to the lights.
+  serve [--data DIR] [--port 8099] [--token T] [--mqtt-host H [--mqtt-port P] [--mqtt-user U --mqtt-password W]]
+        Run the always-on player (the Home Assistant app): streams patterns to the tree,
+        shows up in Home Assistant over MQTT as the 'Xmas tree' light, and accepts the tree and
+        patterns from the web app on an HTTP API (also MCP at /mcp). --addon reads the
+        Home Assistant app's settings and broker from the Supervisor.
   play PATTERN [--tree FILE] [--fps N] [--brightness 0-1]
         Play a library pattern (by name), a .rhai file or a GIFT animation .csv on the lights.
   preview PATTERN [--tree FILE] [--out FILE.png] [--times 0,1,2,3]
@@ -84,7 +89,7 @@ impl Args {
 }
 
 fn is_switch(name: &str) -> bool {
-    matches!(name, "standalone" | "help" | "no-merge" | "once")
+    matches!(name, "standalone" | "help" | "no-merge" | "once" | "addon" | "blackout")
 }
 
 fn tree_path(args: &Args) -> PathBuf {
@@ -122,6 +127,7 @@ pub fn run(args: &[String]) -> i32 {
     let cmd = a.positional.first().map(String::as_str).unwrap_or("help");
     let result = match cmd {
         "mcp" => cmd_mcp(&a),
+        "serve" => cmd_serve(&a),
         "play" => cmd_play(&a),
         "preview" => cmd_preview(&a),
         "export" => cmd_export(&a),
@@ -149,6 +155,30 @@ pub fn run(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+fn cmd_serve(a: &Args) -> Result<(), String> {
+    use crate::service::{DEFAULT_PORT, MqttConfig, ServeConfig, Service, WhenStopped, addon_config};
+    let port = a.num("port")?.map(|p| p as u16).unwrap_or(DEFAULT_PORT);
+    let cfg = if a.has("addon") {
+        addon_config(Path::new(a.get("data").unwrap_or("/data")), port)
+    } else {
+        let data_dir = a.get("data").map(PathBuf::from).unwrap_or_else(xmastree_core::library::data_dir);
+        ServeConfig {
+            data_dir,
+            port,
+            token: a.get("token").map(str::to_string),
+            when_stopped: if a.has("blackout") { WhenStopped::Blackout } else { WhenStopped::Release },
+            mqtt: a.get("mqtt-host").map(|h| MqttConfig {
+                host: h.to_string(),
+                port: a.get("mqtt-port").and_then(|p| p.parse().ok()).unwrap_or(1883),
+                username: a.get("mqtt-user").map(str::to_string),
+                password: a.get("mqtt-password").map(str::to_string),
+                discovery_prefix: a.get("discovery-prefix").unwrap_or("homeassistant").to_string(),
+            }),
+        }
+    };
+    Service::new(cfg).run()
 }
 
 fn cmd_mcp(a: &Args) -> Result<(), String> {

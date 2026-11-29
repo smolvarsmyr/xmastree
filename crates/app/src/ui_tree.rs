@@ -43,6 +43,8 @@ impl XmasApp {
                 self.positions_ui(ui);
                 ui.add_space(14.0);
                 self.light_test_ui(ui);
+                ui.add_space(14.0);
+                self.ha_app_ui(ui);
             });
         });
     }
@@ -315,6 +317,55 @@ impl XmasApp {
         );
         if ui.link("📷 Scan the tree with a camera").clicked() {
             self.s.tab = Tab::Scan;
+        }
+    }
+
+    fn ha_app_ui(&mut self, ui: &mut Ui) {
+        ui.heading("Home Assistant app");
+        ui.label(
+            RichText::new(
+                "With the xmastree app installed in Home Assistant, your tree plays patterns at full speed with no \
+                 computer on, as the \u{201c}Xmas tree\u{201d} light (its effects are your patterns). Send it your tree and patterns here.",
+            )
+            .weak(),
+        );
+        ui.hyperlink_to("How to install the app", "https://github.com/smolvarsmyr/xmastree/blob/main/ha-app/DOCS.md");
+        egui::Grid::new("ha_app").num_columns(2).show(ui, |ui| {
+            ui.label("Address");
+            ui.add(egui::TextEdit::singleline(&mut self.s.ha_app_url).hint_text("http://homeassistant.local:8099").desired_width(260.0));
+            ui.end_row();
+            ui.label("Access token");
+            ui.add(egui::TextEdit::singleline(&mut self.s.ha_app_token).password(true).hint_text("only if set in the app").desired_width(260.0));
+            ui.end_row();
+        });
+        let busy = self.ha_pending.is_some();
+        ui.horizontal_wrapped(|ui| {
+            if ui.add_enabled(!busy, egui::Button::new("Check connection")).clicked() {
+                self.send_to_ha_app("check", vec![("GET", "/api/info".into(), None)]);
+            }
+            let real = self.project.controllers.iter().any(|c| c.enabled && !c.simulated);
+            if ui
+                .add_enabled(!busy && real, egui::Button::new("⬆ Send tree"))
+                .on_disabled_hover_text("Add your WLED controllers first")
+                .clicked()
+            {
+                let yaml = self.project.to_yaml();
+                self.send_to_ha_app("Sent the tree", vec![("PUT", "/api/tree".into(), Some(yaml))]);
+            }
+            let mine = self.user_patterns();
+            if ui
+                .add_enabled(!busy && !mine.is_empty(), egui::Button::new(format!("⬆ Send my {} patterns", mine.len())))
+                .on_disabled_hover_text("Save patterns in the Patterns tab first; the built-in ones are already in the app")
+                .clicked()
+            {
+                let reqs = mine.iter().map(|p| ("PUT", "/api/patterns".to_string(), Some(p.to_source()))).collect();
+                self.send_to_ha_app(&format!("Sent {} patterns to the Home Assistant app", mine.len()), reqs);
+            }
+        });
+        if busy {
+            ui.label(RichText::new("Talking to the app…").weak());
+        } else if let Some((ok, msg)) = &self.ha_result {
+            ui.label(RichText::new(msg).color(if *ok { Color32::from_rgb(120, 210, 120) } else { Color32::from_rgb(255, 130, 100) }));
         }
     }
 

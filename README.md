@@ -130,13 +130,23 @@ runaway loops.
 
 ## Home Assistant
 
-**☰ → 🏠 Export to Home Assistant / WLED** turns a pattern into a **Home Assistant script**.
-Copy it, paste it into a new script in YAML mode, and run it from dashboards and automations.
-It needs a one-time `rest_command` addition to `configuration.yaml`, and suits still pictures
-and slow animations. It can also export **WLED presets** (a looping playlist stored on the
-controller) for patterns that should run without Home Assistant. See
-[`docs/home-assistant.md`](docs/home-assistant.md) for step-by-step instructions, and for
-streaming full-speed patterns from a Raspberry Pi.
+The **xmastree app for Home Assistant** plays your patterns on the tree at full speed, with no
+computer switched on. The tree appears in Home Assistant as the **Xmas tree** light, with every
+pattern in its effect list, so it works in dashboards, automations and with voice assistants.
+
+1. In Home Assistant: **Settings → Apps → ⋮ → Repositories**, add
+   `https://github.com/smolvarsmyr/xmastree`, then install and start **xmastree**. It needs the
+   Mosquitto broker app and the MQTT integration.
+2. In the web app: **🌲 Tree tab → Home Assistant app**, enter
+   `http://homeassistant.local:8099`, then press **Send tree** and **Send my patterns**.
+3. In Home Assistant, pick a pattern as the light's effect.
+
+Full instructions are in [`ha-app/DOCS.md`](ha-app/DOCS.md). The app also serves MCP, so an AI
+assistant can write patterns straight onto the tree.
+
+No Home Assistant OS? [`docs/home-assistant.md`](docs/home-assistant.md) covers running the same
+player on any computer, and two exports that need no app: **WLED presets** (a short looping
+playlist stored on the controller) and a Home Assistant script (low frame rate).
 
 ## Let an AI program the lights (MCP)
 
@@ -171,6 +181,7 @@ and play it on the tree.”*
 
 ```text
 mcp [--tree FILE] [--standalone]      MCP server on stdio
+serve [--data DIR] [--mqtt-host H]     always-on player with HTTP API and MQTT (the Home Assistant app)
 play PATTERN|FILE.csv [--fps N]        play a library pattern, .rhai file or GIFT animation
 preview PATTERN [--out FILE.png]       render pictures of a pattern
 export PATTERN --out FILE.csv          render a pattern to a GIFT animation
@@ -219,9 +230,10 @@ The camera only works on a secure page: `https://…` or `http://localhost`. Eve
 | crate | |
 |---|---|
 | [`crates/core`](crates/core) | Tree model and file formats, the Rhai pattern engine, GIFT animations, WLED protocols (DDP, JSON, WebSocket), LED detection, the scan state machine, the multi-view 3D solver, the simulator and the preview renderer. Platform independent; networking and the player behind the `native` feature. |
-| [`crates/mcp`](crates/mcp) | MCP server (stdio and Streamable HTTP), the headless host and the command line interface. |
+| [`crates/mcp`](crates/mcp) | MCP server (stdio and Streamable HTTP), the headless host, the always-on `serve` player (HTTP API + MQTT) and the command line interface. |
 | [`crates/app`](crates/app) | The egui/eframe app for desktop and web: 3D viewer, editor, cameras (webcam, network camera, browser `getUserMedia`, simulator) and outputs. |
 | [`crates/cli`](crates/cli) | `xmastree-cli`, the headless binary. |
+| [`ha-app`](ha-app) | The Home Assistant app (`repository.yaml` at the root makes this repository an app repository). |
 
 `cargo test --workspace` runs the tests. They include an end-to-end scan of a simulated tree from
 four sides through the real detector, scanner and solver.

@@ -76,6 +76,14 @@ impl XmasApp {
 
     fn export_ui(&mut self, ui: &mut egui::Ui) {
         let p = self.editor_pattern();
+        ui.label(
+            RichText::new(
+                "Tip: with the xmastree app in Home Assistant, patterns play at full speed as effects of the \
+                 Xmas tree light. Send them with ☰ → Send to Home Assistant app (set up in the Tree tab).",
+            )
+            .color(Color32::from_rgb(140, 200, 255)),
+        );
+        ui.add_space(4.0);
         ui.label(RichText::new(format!("Pattern: {}", p.name)).strong());
         let e = &mut self.export;
         ui.horizontal_wrapped(|ui| {

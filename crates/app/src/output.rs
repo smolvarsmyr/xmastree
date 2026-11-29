@@ -131,3 +131,65 @@ pub fn fetch_text(host: String, path: &'static str, slot: TextSlot, ctx: egui::C
         ctx.request_repaint();
     });
 }
+
+/// One request to the xmastree Home Assistant app: `(method, path, body)`.
+pub type AppRequest = (&'static str, String, Option<String>);
+
+/// Send requests to the xmastree Home Assistant app one after another. The slot receives
+/// the last response body, or the first error.
+pub fn app_requests(base: String, token: String, requests: Vec<AppRequest>, slot: TextSlot, ctx: egui::Context) {
+    let base = base.trim().trim_end_matches('/').to_string();
+    let base = if base.starts_with("http://") || base.starts_with("https://") { base } else { format!("http://{base}") };
+    #[cfg(not(target_arch = "wasm32"))]
+    std::thread::spawn(move || {
+        // Read error bodies too: the app explains what went wrong (e.g. a pattern error).
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .timeout_global(Some(std::time::Duration::from_secs(15)))
+            .http_status_as_error(false)
+            .build()
+            .into();
+        let mut result = Ok(String::new());
+        for (method, path, body) in requests {
+            let url = format!("{base}{path}");
+            let auth = format!("Bearer {}", token.trim());
+            let r = match (method, body) {
+                ("GET", _) => agent.get(&url).header("Authorization", &auth).call(),
+                ("DELETE", _) => agent.delete(&url).header("Authorization", &auth).call(),
+                ("PUT", Some(b)) => agent.put(&url).header("Authorization", &auth).send(b),
+                (_, b) => agent.post(&url).header("Authorization", &auth).send(b.unwrap_or_default()),
+            };
+            result = match r {
+                Ok(mut resp) => {
+                    let code = resp.status().as_u16();
+                    let text = resp.body_mut().read_to_string().unwrap_or_default();
+                    match code {
+                        200..=299 => Ok(text),
+                        401 => Err("The app wants an access token (or the token is wrong)".into()),
+                        _ => Err(serde_json::from_str::<serde_json::Value>(&text)
+                            .ok()
+                            .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_string))
+                            .unwrap_or_else(|| format!("The app answered HTTP {code}"))),
+                    }
+                }
+                Err(e) => Err(format!("Could not reach {base}: {e}")),
+            };
+            if result.is_err() {
+                break;
+            }
+        }
+        *slot.lock().unwrap() = Some(result);
+        ctx.request_repaint();
+    });
+    #[cfg(target_arch = "wasm32")]
+    wasm_bindgen_futures::spawn_local(async move {
+        let mut result = Ok(String::new());
+        for (method, path, body) in requests {
+            result = crate::web_output::app_request(method, &format!("{base}{path}"), token.trim(), body.as_deref()).await;
+            if result.is_err() {
+                break;
+            }
+        }
+        *slot.lock().unwrap() = Some(result);
+        ctx.request_repaint();
+    });
+}

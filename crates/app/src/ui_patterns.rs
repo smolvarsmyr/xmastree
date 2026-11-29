@@ -150,6 +150,19 @@ impl XmasApp {
                     ui.close();
                 }
                 if ui
+                    .button("🏠 Send to Home Assistant app")
+                    .on_hover_text("Play it at full speed from the xmastree app in Home Assistant (set up in the Tree tab)")
+                    .clicked()
+                {
+                    let src = self.editor_pattern().to_source();
+                    let name = self.editor_pattern().name;
+                    self.send_to_ha_app(
+                        &format!("Sent '{name}' to the Home Assistant app: pick it as an effect of the Xmas tree light"),
+                        vec![("PUT", "/api/patterns".into(), Some(src))],
+                    );
+                    ui.close();
+                }
+                if ui
                     .button("🏠 Export to Home Assistant / WLED…")
                     .on_hover_text("A Home Assistant script, or WLED presets that run on the controller")
                     .clicked()

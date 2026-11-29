@@ -80,6 +80,9 @@ pub struct Settings {
     pub csv_fps: f32,
     pub narrow_view: NarrowView,
     pub welcome_done: bool,
+    /// Address of the xmastree Home Assistant app.
+    pub ha_app_url: String,
+    pub ha_app_token: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,6 +113,8 @@ impl Default for Settings {
             csv_fps: 30.0,
             narrow_view: NarrowView::Code,
             welcome_done: false,
+            ha_app_url: "http://homeassistant.local:8099".into(),
+            ha_app_token: String::new(),
         }
     }
 }
@@ -202,6 +207,10 @@ pub struct XmasApp {
     touch_style_on: bool,
     pub show_guide: bool,
     pub export: crate::ui_export::ExportState,
+    /// A request to the Home Assistant app in flight: what it was, and where the answer lands.
+    pub ha_pending: Option<(String, crate::output::TextSlot)>,
+    /// Last result from the Home Assistant app (ok, message).
+    pub ha_result: Option<(bool, String)>,
     pub ctx: egui::Context,
     #[cfg(not(target_arch = "wasm32"))]
     pub mcp: Option<crate::mcp_host::McpRuntime>,
@@ -309,6 +318,8 @@ impl XmasApp {
             touch_style_on: false,
             show_guide: false,
             export: Default::default(),
+            ha_pending: None,
+            ha_result: None,
             ctx: cc.egui_ctx.clone(),
             #[cfg(not(target_arch = "wasm32"))]
             mcp: None,
@@ -724,6 +735,51 @@ impl XmasApp {
         }
     }
 
+    /// Send requests to the Home Assistant app; `what` describes them for the result message.
+    pub fn send_to_ha_app(&mut self, what: &str, requests: Vec<crate::output::AppRequest>) {
+        let slot: crate::output::TextSlot = Arc::new(Mutex::new(None));
+        self.ha_result = None;
+        self.ha_pending = Some((what.to_string(), slot.clone()));
+        crate::output::app_requests(self.s.ha_app_url.clone(), self.s.ha_app_token.clone(), requests, slot, self.ctx.clone());
+    }
+
+    fn poll_ha_app(&mut self) {
+        let Some((what, slot)) = &self.ha_pending else { return };
+        let Some(r) = slot.lock().unwrap().take() else { return };
+        let what = what.clone();
+        self.ha_pending = None;
+        let (ok, msg) = match r {
+            Ok(body) => {
+                let v: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+                if what == "check" {
+                    let tree = &v["tree"];
+                    (
+                        true,
+                        format!(
+                            "Connected to xmastree app {}: tree '{}' with {} LEDs, {} patterns, {}{}",
+                            v["version"].as_str().unwrap_or("?"),
+                            tree["name"].as_str().unwrap_or(""),
+                            tree["leds"].as_u64().unwrap_or(0),
+                            v["patterns"].as_array().map_or(0, |a| a.len()),
+                            v["status"].as_str().unwrap_or(""),
+                            if v["mqtt"].as_bool() == Some(false) { ". MQTT broker not found: install Mosquitto so the light appears in Home Assistant" } else { "" }
+                        ),
+                    )
+                } else {
+                    (true, v["message"].as_str().map(str::to_string).unwrap_or_else(|| what.clone()))
+                }
+            }
+            Err(e) => (false, e),
+        };
+        if ok { self.toast(msg.clone()) } else { self.toast_error(msg.clone()) }
+        self.ha_result = Some((ok, msg));
+    }
+
+    /// The user's own (non built-in) patterns.
+    pub fn user_patterns(&self) -> Vec<Pattern> {
+        self.library.iter().filter(|p| !p.builtin).cloned().collect()
+    }
+
     fn poll_info(&mut self) {
         let mut done = Vec::new();
         for (k, (idx, slot)) in self.info_slots.iter().enumerate() {
@@ -743,6 +799,7 @@ impl XmasApp {
         self.process_jobs();
         self.process_files(ctx);
         self.poll_info();
+        self.poll_ha_app();
         self.sync_project();
         self.scan_logic();
         // Live coding: recompile shortly after the last edit.

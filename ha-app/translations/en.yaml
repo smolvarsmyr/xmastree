@@ -1,0 +1,11 @@
+configuration:
+  api_token:
+    name: Access token
+    description: >-
+      Optional. When set, the xmastree web app (and AI assistants) must use this token to
+      change the tree or patterns. Enter the same token in the web app's Tree tab.
+  when_stopped:
+    name: When the light is turned off
+    description: >-
+      release = hand the LEDs back to WLED's own effect (or its off state);
+      blackout = keep them dark.

@@ -54,6 +54,34 @@ pub async fn post_json(url: &str, body: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// A request to the xmastree Home Assistant app (returns the response body).
+pub async fn app_request(method: &str, url: &str, token: &str, body: Option<&str>) -> Result<String, String> {
+    let opts = RequestInit::new();
+    opts.set_method(method);
+    opts.set_mode(RequestMode::Cors);
+    if let Some(b) = body {
+        opts.set_body(&JsValue::from_str(b));
+    }
+    let headers = Headers::new().map_err(js_err)?;
+    if !token.is_empty() {
+        headers.set("Authorization", &format!("Bearer {token}")).map_err(js_err)?;
+    }
+    opts.set_headers(&headers);
+    let req = Request::new_with_str_and_init(url, &opts).map_err(js_err)?;
+    let window = web_sys::window().ok_or("no window")?;
+    let resp = JsFuture::from(window.fetch_with_request(&req)).await.map_err(|e| explain(js_err(e)))?;
+    let resp: Response = resp.dyn_into().map_err(js_err)?;
+    let text = JsFuture::from(resp.text().map_err(js_err)?).await.map_err(js_err)?.as_string().unwrap_or_default();
+    match resp.status() {
+        200..=299 => Ok(text),
+        401 => Err("The app wants an access token (or the token is wrong)".into()),
+        code => Err(serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_string))
+            .unwrap_or_else(|| format!("The app answered HTTP {code}"))),
+    }
+}
+
 /// Read a file served by WLED; a missing file reads as empty.
 pub async fn fetch_text(host: &str, path: &str) -> Result<String, String> {
     let url = format!("http://{}{}", clean_host(host), path);

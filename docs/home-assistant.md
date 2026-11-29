@@ -1,15 +1,29 @@
 # Using xmastree patterns in Home Assistant
 
-There are three ways to show an xmastree pattern from Home Assistant:
+**Recommended: the xmastree app.** If you run Home Assistant OS (you have **Settings → Apps**),
+install the xmastree app. It plays patterns at full speed with no computer on, and the tree
+appears as the **Xmas tree** light with every pattern in its effect list. Setup:
+[`ha-app/DOCS.md`](../ha-app/DOCS.md).
+
+Without Home Assistant OS, the same player runs on any always-on computer on your network, such
+as a Raspberry Pi, a NAS or a Docker host:
+
+```sh
+xmastree-cli serve --data ~/xmastree --mqtt-host 192.168.1.10 --mqtt-user USER --mqtt-password PASS
+```
+
+It shows up in Home Assistant through your MQTT broker exactly like the app, and the web app
+sends it your tree and patterns at `http://<that computer>:8099`.
+
+If you can't run the player at all, there are two exports from the web app (**☰ → 🏠 Export to
+Home Assistant / WLED**) that need nothing extra running:
 
 | | How it works | Good for |
 |---|---|---|
-| **A. Home Assistant script** (easiest) | A script you paste into Home Assistant sends each frame to WLED. | Still pictures and slow animations (a few frames per second). |
-| **B. WLED presets** | The frames are stored on the WLED controller as presets plus a looping playlist. | Patterns that should run without Home Assistant or a computer (up to 10 fps). |
-| **C. Stream from xmastree** | xmastree runs on an always-on computer and streams at full speed. | Smooth, long or random patterns. |
+| **A. Home Assistant script** | A script you paste into Home Assistant sends each frame to WLED over HTTP. | Still pictures; animations are slow (a few frames per second). |
+| **B. WLED presets** | The frames are stored on the WLED controller as presets plus a looping playlist. | Short loops that run on the controller alone (up to 10 fps). |
 
-WLED itself cannot run custom effect code, which is why the first two turn the pattern into
-frames.
+WLED itself cannot run custom effect code, which is why these turn the pattern into frames.
 
 ## A. Home Assistant script
 
@@ -107,36 +121,3 @@ Command line: `xmastree wled-presets "Candy cane" --seconds 6 --fps 5 --out-dir 
 
 The presets use segment 0, so keep one segment covering the whole strip (WLED's default).
 WLED may gamma-correct the colours, so they can look slightly different than in xmastree.
-
-## C. Stream from xmastree
-
-For full-speed patterns, run xmastree on an always-on computer on the same network, such as a
-Raspberry Pi. Home Assistant OS cannot run it itself. xmastree streams to every controller with
-DDP at the pattern's own frame rate.
-
-Copy the tree file from the app to `~/.local/share/xmastree/tree.yaml` on that computer, then
-add a systemd service:
-
-```ini
-# /etc/systemd/system/xmastree@.service
-[Unit]
-Description=xmastree pattern %I
-After=network-online.target
-
-[Service]
-User=pi
-ExecStart=/usr/local/bin/xmastree-cli play "%I"
-Restart=on-failure
-```
-
-`sudo systemctl start xmastree@fireworks` plays a library pattern and `sudo systemctl stop
-xmastree@fireworks` stops it. Once stopped, WLED returns to its own effect after a few seconds.
-
-From Home Assistant, run these over SSH with a `shell_command` in `configuration.yaml`, after
-setting up an SSH key for Home Assistant:
-
-```yaml
-shell_command:
-  tree_play: "ssh -i /config/.ssh/id_ed25519 pi@192.168.1.20 'sudo systemctl start xmastree@{{ pattern }}'"
-  tree_stop: "ssh -i /config/.ssh/id_ed25519 pi@192.168.1.20 'sudo systemctl stop \"xmastree@*\"'"
-```

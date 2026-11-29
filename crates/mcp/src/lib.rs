@@ -10,6 +10,7 @@
 
 pub mod cli;
 pub mod host;
+pub mod service;
 pub mod tools;
 
 use std::io::{BufRead, Read, Write};
