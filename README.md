@@ -26,45 +26,19 @@ app).
 
 ## Getting started
 
-### Desktop
+**Open [smolvarsmyr.github.io/xmastree](https://smolvarsmyr.github.io/xmastree/)** in Chrome.
+Nothing to install, and it works on a laptop and on a phone.
 
-Install [Rust](https://rustup.rs), then:
+* **On a phone:** choose **⋮ → Install app** (or *Add to Home screen*). It then starts like an
+  app and works without internet, and the back camera can scan the tree.
+* **Connecting to WLED:** enter each controller by IP address (`192.168.1.50`) or `.local` name,
+  and allow Chrome to *connect to devices on your local network* when it asks. That needs
+  Chrome 142 or newer; other browsers block requests from a web page to local devices.
+* Your tree, scans and saved patterns are stored in the browser on that device. Use **Tree →
+  Save tree…** and **Open tree…** to move them to another device.
 
-```sh
-cargo run --release -p xmastree
-```
-
-On Linux you need the usual GUI development packages (`libgtk-3-dev libxkbcommon-dev`) and
-`libclang-dev` for the webcam bindings.
-
-### Browser
-
-```sh
-cargo install trunk
-rustup target add wasm32-unknown-unknown
-cd crates/app && trunk serve --release      # http://127.0.0.1:8080
-```
-
-`trunk build --release` puts a static site in `crates/app/dist`. The included GitHub Actions
-workflow ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)) publishes it with GitHub
-Pages: enable *Settings → Pages → Source: GitHub Actions*.
-
-### Android
-
-Open the web app in Chrome on the phone and choose **Add to Home screen**. It then starts like
-an app and works offline. The phone's back camera can scan the tree.
-
-Two browser rules decide what works:
-
-* **The camera** needs a secure page: `https://…` (for example GitHub Pages) or `http://localhost`.
-* **Talking to WLED** from an `https://` page needs Chrome 142 or newer (Local Network Access).
-  Chrome asks for permission to reach devices on the local network the first time. Enter
-  the controller as an IP address (`192.168.1.50`) or a `.local` name. Other browsers block these
-  requests; use the desktop app there.
-
-You can also keep the phone as just a camera: run an IP-camera app on it and choose **Network
-camera** in the desktop app (a JPEG snapshot URL like `http://PHONE:8080/shot.jpg` or an MJPEG
-stream).
+The browser can't stream to WLED as fast as the desktop app (no UDP) and can't run the AI
+connector. For those, see [Desktop app and building from source](#desktop-app-and-building-from-source).
 
 ## Setting up the lights
 
@@ -211,6 +185,34 @@ info | patterns | wled HOST
 The tree file and the pattern library live in `~/.local/share/xmastree/` (Linux),
 `~/Library/Application Support/xmastree/` (macOS) or `%APPDATA%\xmastree\data\` (Windows).
 Set `XMASTREE_HOME` to use another folder.
+
+## Desktop app and building from source
+
+The desktop app adds smooth DDP streaming over UDP, webcams and network (phone) cameras,
+finding WLED controllers on the network, and the MCP server for AI assistants. Install
+[Rust](https://rustup.rs), then:
+
+```sh
+cargo run --release -p xmastree
+```
+
+On Linux you need the usual GUI development packages (`libgtk-3-dev libxkbcommon-dev`) and
+`libclang-dev` for the webcam bindings.
+
+You can also keep the phone as just a camera for the desktop app: run an IP-camera app on it
+and choose **Network camera** (a JPEG snapshot URL like `http://PHONE:8080/shot.jpg` or an
+MJPEG stream).
+
+To run the web version locally:
+
+```sh
+cargo install trunk
+rustup target add wasm32-unknown-unknown
+cd crates/app && trunk serve --release      # http://127.0.0.1:8080
+```
+
+The camera only works on a secure page: `https://…` or `http://localhost`. Every push to
+`main` rebuilds the website through [`.github/workflows/pages.yml`](.github/workflows/pages.yml).
 
 ## Project layout
 
