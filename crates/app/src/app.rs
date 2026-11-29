@@ -763,16 +763,25 @@ impl XmasApp {
                             v["patterns"].as_array().map_or(0, |a| a.len()),
                             v["status"].as_str().unwrap_or(""),
                             if v["mqtt"].as_bool() == Some(false) { ". MQTT broker not found: install Mosquitto so the light appears in Home Assistant" } else { "" }
-                        ),
+                        ) + if tree["controllers"].as_array().is_none_or(|a| a.is_empty()) {
+                            ". The app has no WLED controllers yet: press Send tree"
+                        } else {
+                            ""
+                        },
                     )
                 } else {
-                    (true, v["message"].as_str().map(str::to_string).unwrap_or_else(|| what.clone()))
+                    (true, what.clone())
                 }
             }
             Err(e) => (false, e),
         };
         if ok { self.toast(msg.clone()) } else { self.toast_error(msg.clone()) }
         self.ha_result = Some((ok, msg));
+    }
+
+    /// Whether a real (not simulated) WLED controller is enabled, i.e. the tree is worth sending.
+    pub fn has_real_controllers(&self) -> bool {
+        self.project.controllers.iter().any(|c| c.enabled && !c.simulated)
     }
 
     /// The user's own (non built-in) patterns.

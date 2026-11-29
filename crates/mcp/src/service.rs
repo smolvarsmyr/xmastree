@@ -175,19 +175,25 @@ impl Service {
 
     fn play_pattern_now(&self, pattern: Pattern) -> Result<String, String> {
         let name = pattern.name.clone();
-        if self.project.lock().unwrap().controller_led_count() == 0 {
-            *self.status.lock().unwrap() = "No WLED controllers: send the tree from the web app".into();
-        }
+        let no_lights = self.project.lock().unwrap().controller_led_count() == 0;
         self.player.lock().unwrap().play(PlaySource::Pattern(pattern))?;
         {
             let mut st = self.state.lock().unwrap();
             st.on = true;
             st.pattern = Some(name.clone());
         }
-        *self.status.lock().unwrap() = format!("Playing {name}");
+        *self.status.lock().unwrap() = if no_lights {
+            format!("Playing {name}, but there are no WLED controllers yet: send the tree from the web app")
+        } else {
+            format!("Playing {name}")
+        };
         self.save_state();
         self.publish_state();
-        log(format!("Playing {name}"));
+        log(if no_lights {
+            format!("Playing {name}, but no WLED controllers are set up: send the tree from the web app")
+        } else {
+            format!("Playing {name}")
+        });
         Ok(format!("Playing '{name}' on the tree."))
     }
 
@@ -763,7 +769,7 @@ mod tests {
         // A new service (after a restart) resumes from the saved state.
         let again = Service::new(cfg(&dir, 0, None));
         assert!(again.state().on);
-        assert_eq!(again.status_text(), "Playing Fire");
+        assert!(again.status_text().starts_with("Playing Fire"));
         again.handle_light_command(br#"{"state":"OFF"}"#).unwrap();
         assert!(!again.state().on);
         let _ = std::fs::remove_dir_all(dir);

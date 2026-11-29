@@ -138,7 +138,7 @@ pattern in its effect list, so it works in dashboards, automations and with voic
    `https://github.com/smolvarsmyr/xmastree`, then install and start **xmastree**. It needs the
    Mosquitto broker app and the MQTT integration.
 2. In the web app: **🌲 Tree tab → Home Assistant app**, enter
-   `http://homeassistant.local:8099`, then press **Send tree** and **Send my patterns**.
+   `http://homeassistant.local:8099`, then press **Send tree and patterns**.
 3. In Home Assistant, pick a pattern as the light's effect.
 
 Full instructions are in [`ha-app/DOCS.md`](ha-app/DOCS.md). The app also serves MCP, so an AI

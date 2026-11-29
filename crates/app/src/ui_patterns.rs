@@ -156,9 +156,15 @@ impl XmasApp {
                 {
                     let src = self.editor_pattern().to_source();
                     let name = self.editor_pattern().name;
+                    // Send the tree along, so the pattern has LEDs to play on.
+                    let mut reqs = Vec::new();
+                    if self.has_real_controllers() {
+                        reqs.push(("PUT", "/api/tree".to_string(), Some(self.project.to_yaml())));
+                    }
+                    reqs.push(("PUT", "/api/patterns".to_string(), Some(src)));
                     self.send_to_ha_app(
                         &format!("Sent '{name}' to the Home Assistant app: pick it as an effect of the Xmas tree light"),
-                        vec![("PUT", "/api/patterns".into(), Some(src))],
+                        reqs,
                     );
                     ui.close();
                 }

@@ -26,11 +26,11 @@ In the web app:
 
 1. **🌲 Tree tab → Home Assistant app**: set the address to `http://homeassistant.local:8099`
    (or `http://<Home Assistant IP>:8099`) and press **Check connection**.
-2. Press **Send tree**. This sends your WLED controllers and the scanned LED positions. Send it
-   again whenever you change controllers or rescan.
-3. Press **Send my patterns** to send the patterns you saved. The 13 built-in examples are
-   already in the app. In the ✨ Patterns tab, **☰ → Send to Home Assistant app** sends the
-   pattern in the editor.
+2. Press **Send tree and patterns**. The app needs the tree (your WLED controllers and the
+   scanned LED positions) before the Xmas tree light can show anything, so don't skip this.
+   It also sends the patterns you saved; the 13 built-in examples are already in the app. Send
+   it again whenever you change controllers, rescan or add patterns. In the ✨ Patterns tab,
+   **☰ → Send to Home Assistant app** sends the pattern in the editor (and the tree with it).
 
 New patterns appear in the light's effect list right away.
 
@@ -93,7 +93,8 @@ the assistant saves appear in the light's effect list.
 
 * **The light does not appear**: check that Mosquitto runs and the MQTT integration is set up,
   then restart the app. The log says whether it found the broker.
-* **The tree does not light up**: check the app's log and the status sensor. Make sure the tree
+* **The tree does not light up**: check the app's log and the status sensor. If it says there
+  are no WLED controllers, press **Send tree and patterns** in the web app. Make sure the tree
   was sent and its controllers use IP addresses Home Assistant can reach. While the app streams,
   WLED pauses its own effects.
 * **Port 8099 in use**: another app uses the port; stop it or tell us in an issue.

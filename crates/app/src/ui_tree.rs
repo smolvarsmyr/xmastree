@@ -339,27 +339,31 @@ impl XmasApp {
             ui.end_row();
         });
         let busy = self.ha_pending.is_some();
+        ui.label("The app needs your tree (WLED controllers and LED positions) before it can light anything. Send it again whenever you change controllers or rescan.");
         ui.horizontal_wrapped(|ui| {
             if ui.add_enabled(!busy, egui::Button::new("Check connection")).clicked() {
                 self.send_to_ha_app("check", vec![("GET", "/api/info".into(), None)]);
             }
-            let real = self.project.controllers.iter().any(|c| c.enabled && !c.simulated);
-            if ui
-                .add_enabled(!busy && real, egui::Button::new("⬆ Send tree"))
-                .on_disabled_hover_text("Add your WLED controllers first")
-                .clicked()
-            {
-                let yaml = self.project.to_yaml();
-                self.send_to_ha_app("Sent the tree", vec![("PUT", "/api/tree".into(), Some(yaml))]);
-            }
+            let real = self.has_real_controllers();
             let mine = self.user_patterns();
+            let label = match mine.len() {
+                0 => "⬆ Send tree".to_string(),
+                1 => "⬆ Send tree and 1 pattern".to_string(),
+                n => format!("⬆ Send tree and {n} patterns"),
+            };
             if ui
-                .add_enabled(!busy && !mine.is_empty(), egui::Button::new(format!("⬆ Send my {} patterns", mine.len())))
-                .on_disabled_hover_text("Save patterns in the Patterns tab first; the built-in ones are already in the app")
+                .add_enabled(!busy && real, egui::Button::new(RichText::new(label).strong()))
+                .on_hover_text("Sends your WLED controllers, the scanned LED positions and the patterns you saved")
+                .on_disabled_hover_text("Add your WLED controllers above first")
                 .clicked()
             {
-                let reqs = mine.iter().map(|p| ("PUT", "/api/patterns".to_string(), Some(p.to_source()))).collect();
-                self.send_to_ha_app(&format!("Sent {} patterns to the Home Assistant app", mine.len()), reqs);
+                let mut reqs = vec![("PUT", "/api/tree".to_string(), Some(self.project.to_yaml()))];
+                reqs.extend(mine.iter().map(|p| ("PUT", "/api/patterns".to_string(), Some(p.to_source()))));
+                let what = match mine.len() {
+                    0 => "Sent the tree to the Home Assistant app".to_string(),
+                    n => format!("Sent the tree and {n} pattern{} to the Home Assistant app", if n == 1 { "" } else { "s" }),
+                };
+                self.send_to_ha_app(&what, reqs);
             }
         });
         if busy {
