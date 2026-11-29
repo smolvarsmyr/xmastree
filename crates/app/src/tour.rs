@@ -73,6 +73,17 @@ impl XmasApp {
                     k if k <= 8 && k % 2 == 1 => {
                         self.s.tab = tabs[(k - 1) / 2];
                         tour.next_at = self.now + 1.0;
+                        if self.s.tab == Tab::Scan {
+                            // Show the scan controls in action.
+                            self.s.camera = CameraChoice::Simulated;
+                            let n = self.project.controller_led_count();
+                            let scan = self.project.scan.get_or_insert_with(ScanData::default);
+                            scan.views.push(ScanView::new(0.0, 4.0 / 3.0, n));
+                            let idx = scan.views.len() - 1;
+                            self.open_camera();
+                            self.start_scan(idx, false, None);
+                            tour.next_at = self.now + 6.0;
+                        }
                     }
                     k if k <= 8 => shot(&mut tour, &format!("phone-{}", k / 2), ctx),
                     _ => ctx.send_viewport_cmd(ViewportCommand::Close),

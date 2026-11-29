@@ -18,6 +18,9 @@ impl XmasApp {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     let h = (ui.ctx().content_rect().height() * 0.45).max(220.0);
                     ui.allocate_ui(vec2(ui.available_width(), h), |ui| self.scan_center(ui));
+                    // Scan buttons right under the picture, where your thumb is.
+                    self.scanner_ui(ui);
+                    ui.add_space(6.0);
                     self.scan_controls(ui);
                 });
             });
@@ -25,7 +28,16 @@ impl XmasApp {
             egui::Panel::left("scan_panel").resizable(true).default_size(380.0).show(ui, |ui| {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.scan_controls(ui));
             });
-            egui::CentralPanel::default().show(ui, |ui| self.scan_center(ui));
+            egui::CentralPanel::default().show(ui, |ui| {
+                if self.scan.scanner.is_some() {
+                    egui::Panel::bottom("scan_bar").show(ui, |ui| {
+                        ui.add_space(4.0);
+                        self.scanner_ui(ui);
+                        ui.add_space(2.0);
+                    });
+                }
+                self.scan_center(ui);
+            });
         }
     }
 
@@ -80,7 +92,6 @@ impl XmasApp {
         );
         self.views_ui(ui, n);
         ui.add_space(6.0);
-        self.scanner_ui(ui);
         ui.add_space(6.0);
         egui::CollapsingHeader::new("Scan settings").show(ui, |ui| scan_settings_ui(ui, &mut self.s.scan));
         ui.add_space(10.0);
@@ -256,42 +267,44 @@ impl XmasApp {
                         .color(Color32::from_rgb(255, 180, 80)),
                 );
             }
+            // Short labels on phones; keyboard shortcuts only matter on desktop.
+            let narrow = self.narrow;
+            let label = |long: &'static str, short: &'static str| if narrow { short } else { long };
             ui.horizontal_wrapped(|ui| {
                 let review = phase == Phase::Review;
                 let active = sc.is_active();
-                if ui.add_enabled(review, egui::Button::new("✔ Accept (Enter)")).clicked() {
+                let accept = egui::Button::new(RichText::new(label("✔ Accept (Enter)", "✔ Accept")).strong());
+                if ui.add_enabled(review, accept).clicked() {
                     sc.accept();
                 }
-                if ui.add_enabled(active, egui::Button::new("⏭ Skip / hidden (S)")).clicked() {
+                if ui.add_enabled(active, egui::Button::new(label("⏭ Skip / hidden (S)", "⏭ Skip"))).clicked() {
                     sc.skip();
                 }
-                if ui.add_enabled(active, egui::Button::new("⟳ Retry (R)")).clicked() {
+                if ui.add_enabled(active, egui::Button::new(label("⟳ Retry (R)", "⟳ Retry"))).clicked() {
                     sc.retry();
                 }
-                if ui.add_enabled(active || phase == Phase::Done, egui::Button::new("⏮ Back (B)")).clicked() {
+                if ui.add_enabled(active || phase == Phase::Done, egui::Button::new(label("⏮ Back (B)", "⏮ Back"))).clicked() {
                     sc.back();
                 }
                 match phase {
                     Phase::Paused => {
-                        if ui.button("▶ Resume (Space)").clicked() {
+                        if ui.button(label("▶ Resume (Space)", "▶ Resume")).clicked() {
                             sc.resume();
                         }
                     }
                     _ if active => {
-                        if ui.button("⏸ Pause (Space)").clicked() {
+                        if ui.button(label("⏸ Pause (Space)", "⏸ Pause")).clicked() {
                             sc.pause();
                         }
                     }
                     _ => {}
                 }
-                if active || phase == Phase::Paused {
-                    if ui.button("⏹ Stop").clicked() {
-                        sc.stop();
-                    }
+                if (active || phase == Phase::Paused) && ui.button("⏹ Stop").clicked() {
+                    sc.stop();
                 }
             });
             if matches!(phase, Phase::Review | Phase::Lit) {
-                ui.label(RichText::new("Click the LED in the camera image to place it by hand.").weak());
+                ui.label(RichText::new(if narrow { "Tap the LED in the picture to place it by hand." } else { "Click the LED in the camera image to place it by hand." }).weak());
             }
             ui.checkbox(&mut self.scan.show_diff, "Show what changed (difference image)");
         });
