@@ -1,5 +1,5 @@
 name: xmastree
-version: "0.1.0"
+version: "0.1.1"
 slug: xmastree
 description: Plays your xmastree light patterns on WLED at full speed, as a Home Assistant light
 url: https://github.com/smolvarsmyr/xmastree/tree/main/ha-app

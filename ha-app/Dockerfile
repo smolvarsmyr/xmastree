@@ -12,4 +12,8 @@ RUN apk add --no-cache ca-certificates \
     && chmod +x /usr/bin/xmastree-cli \
     && /usr/bin/xmastree-cli help > /dev/null
 
-CMD ["/usr/bin/xmastree-cli", "serve", "--addon"]
+# Start the program directly. Home Assistant may build on its own base image, whose s6-overlay
+# /init only works as process 1; Home Assistant runs a small init as process 1 instead, so that
+# entrypoint must not be used.
+ENTRYPOINT ["/usr/bin/xmastree-cli"]
+CMD ["serve", "--addon"]
