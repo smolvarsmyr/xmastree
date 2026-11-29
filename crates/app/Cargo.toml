@@ -1,0 +1,68 @@
+[package]
+name = "xmastree"
+description = "Scan, visualise and program 3D Christmas tree lights (WLED) — desktop, web and Android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "xmastree"
+path = "src/main.rs"
+
+[dependencies]
+xmastree-core.workspace = true
+eframe = { version = "0.37", default-features = false, features = [
+    "default_fonts",
+    "glow",
+    "persistence",
+] }
+egui = { version = "0.37", features = ["monochrome_emoji_fonts"] }
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+web-time.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+xmastree-core = { workspace = true, features = ["native"] }
+xmastree-mcp.workspace = true
+eframe = { version = "0.37", default-features = false, features = ["wayland", "x11"] }
+env_logger = { version = "0.11", default-features = false, features = ["auto-color", "humantime"] }
+rfd = "0.18"
+nokhwa = { version = "0.10", features = ["input-native"] }
+zune-jpeg = "0.5.15"
+ureq.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+rfd = { version = "0.18", default-features = false }
+web-sys = { version = "0.3", features = [
+    "Blob",
+    "BlobPropertyBag",
+    "BinaryType",
+    "CanvasRenderingContext2d",
+    "Document",
+    "Element",
+    "HtmlAnchorElement",
+    "HtmlCanvasElement",
+    "HtmlVideoElement",
+    "ImageData",
+    "Location",
+    "MediaDeviceInfo",
+    "MediaDeviceKind",
+    "MediaDevices",
+    "MediaStream",
+    "MediaStreamConstraints",
+    "MediaStreamTrack",
+    "MessageEvent",
+    "Navigator",
+    "Request",
+    "RequestInit",
+    "RequestMode",
+    "Response",
+    "Headers",
+    "Url",
+    "WebSocket",
+    "Window",
+] }

@@ -1,0 +1,52 @@
+# Desktop builds for Linux, Windows and macOS, attached to a GitHub release when a
+# version tag (v*) is pushed.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: linux-x86_64
+            ext: ""
+          - os: windows-latest
+            name: windows-x86_64
+            ext: ".exe"
+          - os: macos-latest
+            name: macos-arm64
+            ext: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libclang-dev libgtk-3-dev libxkbcommon-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p xmastree -p xmastree-cli
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p out
+          cp target/release/xmastree${{ matrix.ext }} out/
+          cp target/release/xmastree-cli${{ matrix.ext }} out/
+          cp README.md LICENSE out/
+          cd out && 7z a ../xmastree-${{ matrix.name }}.zip . > /dev/null 2>&1 || zip -r ../xmastree-${{ matrix.name }}.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xmastree-${{ matrix.name }}
+          path: xmastree-${{ matrix.name }}.zip
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: xmastree-${{ matrix.name }}.zip

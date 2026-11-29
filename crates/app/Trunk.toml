@@ -1,0 +1,9 @@
+[build]
+target = "index.html"
+dist = "dist"
+# Stable file names so the service worker can cache them.
+filehash = false
+
+[serve]
+addresses = ["127.0.0.1"]
+port = 8080

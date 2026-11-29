@@ -1,0 +1,9 @@
+[package]
+name = "xmastree-cli"
+description = "Headless xmastree tool: MCP server, playback to WLED, previews and conversions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+xmastree-mcp.workspace = true
